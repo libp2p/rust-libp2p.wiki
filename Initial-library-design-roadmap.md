@@ -7,14 +7,26 @@ The various concepts of libp2p:
   (associated type of `ConnectionUpgrade`). Also contains methods that will determine whether a remote
   supports this upgrade. Implemented on `Secio`, `Multiplex`, etc.
 
-- If the `Output` of a `ConnectionUpgrade` implements `AsyncRead + AsyncWrite`, then a transport wrapped inside a
+- The `StreamMuxer` trait is implemented on objects that can be turned into either an incoming substream or
+  an outgoing substream. Creating a substream (either incoming or outgoing) consumes the whole object, but the user can
+  create multiple substreams by cloning it beforehand. As an example, the `Output` associated type of `Multiplex` and
+  `Yamux` implements `StreamMuxer`, and can be cloned because it contains an `Arc`.
+  For convenience, `StreamMuxer` is also automatically implemented on any object that also implements `AsyncRead` and
+  `AsyncWrite` and the object will be considered as a single substream.
+
+- If the `Output` of a `ConnectionUpgrade` implements `StreamMuxer`, then a transport wrapped inside a
   connection upgrade will also implement `Transport`. In practice this means that for example the type
   `UpgradedNode<Tcp, Secio>` also implements `Transport`. If for example you want to dial a node and apply secio over it,
   call `dial` on that `UpgradedNode`. Advanced features, such as adding new transports at runtime, or conditionnally
   enabling upgrades, can be done by combining modifiers.
 
+- In order to actually perform muxing, the user has to wrap the `UpgradedNode` into a `ConnectionReuse` struct (note: name could change)
+  A `ConnectionReuse` object implements `Transport` and will keep and clone existing connections instead of opening new ones.
+  It is likely that this object can only be used on top of an `UpgradedNode` with muxing, but the only restriction is that the
+  connection must be clonable, and it is not impossible that this mechanism could serve for other purposes (unit testing comes to mind).
+
 - Intermediate layers such as *secio* or *multiplex* implement `ConnectionUpgrade`, and have an `Output` type that
-  implements `AsyncRead + AsyncWrite`, so that other additional upgrades can be built on top of them. Concrete
+  implements `StreamMuxer`, so that other additional upgrades can be built on top of them. On the other hand concrete
   non-intermediary-layer protocol implementations (such as ping, identify or p2p-circuit) also implement `ConnectionUpgrade`,
   but have an `Output` that doesn't implement any specific trait. Therefore `UpgradedNode<..., SomeProtocol>` will
   not implement `Transport`. Instead the meaning of the `Output` type for protocols is protocol-specific.
